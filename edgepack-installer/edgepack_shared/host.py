@@ -31,14 +31,28 @@ _IPU_DRIVER_RE = re.compile(r'intel[-_]ipu\d*')
 
 
 def _parse_os_release_text(text: str) -> dict:
-    """Parse the contents of an os-release file into a dict. Pure/fuzzable."""
+    """Parse the contents of an os-release file into a dict. Pure/fuzzable.
+
+    Handles single-quoted (literal) and double-quoted (with backslash-escaped
+    ``"``, ``\\``, ``$``, and `` ` ``) values per the os-release(5) spec,
+    while safely ignoring blank lines, comments, and malformed entries.
+    """
     info = {}
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith('#') or '=' not in line:
             continue
         k, v = line.split('=', 1)
-        info[k] = v.strip().strip('"')
+        k = k.strip()
+        if not k:
+            continue
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+            quote = v[0]
+            v = v[1:-1]
+            if quote == '"':
+                v = re.sub(r'\\(["\\$`])', r'\1', v)
+        info[k] = v
     return info
 
 
